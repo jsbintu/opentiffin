@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { 
   UserPlusIcon,
   ClipboardDocumentListIcon,
-  CookingPotIcon,
+  FireIcon,
   TruckIcon,
   StarIcon,
   DevicePhoneMobileIcon,
