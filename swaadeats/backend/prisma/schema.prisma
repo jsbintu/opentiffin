@@ -1,0 +1,370 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  phone             String?  @unique
+  password          String
+  firstName         String
+  lastName          String
+  avatar            String?
+  dateOfBirth       DateTime?
+  gender            Gender?
+  isEmailVerified   Boolean  @default(false)
+  isPhoneVerified   Boolean  @default(false)
+  role              UserRole @default(CUSTOMER)
+  status            UserStatus @default(ACTIVE)
+  preferences       Json?    // Dietary preferences, spice level, etc.
+  addresses         Address[]
+  orders            Order[]
+  reviews           Review[]
+  loyaltyPoints     Int      @default(0)
+  referralCode      String   @unique @default(cuid())
+  referredBy        String?
+  subscriptions     Subscription[]
+  notifications     Notification[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Address {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        AddressType @default(HOME)
+  label       String?     // "Home", "Office", etc.
+  street      String
+  city        String
+  state       String
+  postalCode  String
+  country     String      @default("Canada")
+  latitude    Float?
+  longitude   Float?
+  isDefault   Boolean     @default(false)
+  instructions String?    // Delivery instructions
+  orders      Order[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("addresses")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  image       String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  menuItems   MenuItem[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("categories")
+}
+
+model MenuItem {
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  description     String?
+  shortDescription String?
+  images          String[]      // Array of image URLs
+  categoryId      String
+  category        Category      @relation(fields: [categoryId], references: [id])
+  price           Float
+  originalPrice   Float?        // For showing discounts
+  isVegetarian    Boolean       @default(true)
+  isVegan         Boolean       @default(false)
+  isGlutenFree    Boolean       @default(false)
+  spiceLevel      SpiceLevel    @default(MEDIUM)
+  calories        Int?
+  protein         Float?        // in grams
+  carbs           Float?        // in grams
+  fat             Float?        // in grams
+  fiber           Float?        // in grams
+  ingredients     String[]      // Array of ingredients
+  allergens       String[]      // Array of allergens
+  preparationTime Int?          // in minutes
+  isAvailable     Boolean       @default(true)
+  availableDays   String[]      // ["MONDAY", "TUESDAY", etc.]
+  tags            String[]      // ["popular", "chef-special", etc.]
+  nutritionInfo   Json?         // Additional nutrition information
+  orderItems      OrderItem[]
+  reviews         Review[]
+  planItems       PlanMenuItem[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("menu_items")
+}
+
+model Plan {
+  id              String         @id @default(cuid())
+  name            String         @unique
+  slug            String         @unique
+  description     String
+  shortDescription String?
+  image           String?
+  type            PlanType       @default(REGULAR)
+  duration        PlanDuration   @default(MONTHLY)
+  price           Float
+  originalPrice   Float?
+  features        String[]       // Array of plan features
+  maxMealsPerDay  Int            @default(1)
+  maxMealsPerWeek Int            @default(7)
+  isActive        Boolean        @default(true)
+  sortOrder       Int            @default(0)
+  menuItems       PlanMenuItem[]
+  subscriptions   Subscription[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@map("plans")
+}
+
+model PlanMenuItem {
+  id         String   @id @default(cuid())
+  planId     String
+  plan       Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  quantity   Int      @default(1)
+  isOptional Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@unique([planId, menuItemId])
+  @@map("plan_menu_items")
+}
+
+model Subscription {
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId          String
+  plan            Plan               @relation(fields: [planId], references: [id])
+  status          SubscriptionStatus @default(ACTIVE)
+  startDate       DateTime
+  endDate         DateTime?
+  nextBillingDate DateTime?
+  pausedUntil     DateTime?
+  preferences     Json?              // Meal preferences, delivery preferences
+  orders          Order[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@map("subscriptions")
+}
+
+model Order {
+  id               String        @id @default(cuid())
+  orderNumber      String        @unique @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id])
+  subscriptionId   String?
+  subscription     Subscription? @relation(fields: [subscriptionId], references: [id])
+  addressId        String
+  address          Address       @relation(fields: [addressId], references: [id])
+  status           OrderStatus   @default(PENDING)
+  type             OrderType     @default(SUBSCRIPTION)
+  subtotal         Float
+  tax              Float         @default(0)
+  deliveryFee      Float         @default(0)
+  discount         Float         @default(0)
+  total            Float
+  paymentStatus    PaymentStatus @default(PENDING)
+  paymentMethod    String?
+  paymentIntentId  String?       // Stripe payment intent ID
+  deliveryDate     DateTime
+  deliveryTimeSlot String?       // "9AM-12PM", "12PM-3PM", etc.
+  specialInstructions String?
+  items            OrderItem[]
+  tracking         OrderTracking[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  quantity   Int      @default(1)
+  price      Float    // Price at the time of order
+  customizations Json? // Special requests, spice level, etc.
+  createdAt  DateTime @default(now())
+
+  @@map("order_items")
+}
+
+model OrderTracking {
+  id          String           @id @default(cuid())
+  orderId     String
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status      OrderStatus
+  message     String?
+  location    String?
+  estimatedTime DateTime?
+  actualTime  DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@map("order_tracking")
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  rating     Int      // 1-5 stars
+  title      String?
+  comment    String?
+  images     String[] // Array of image URLs
+  isVerified Boolean  @default(false) // Verified purchase
+  helpfulCount Int    @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, menuItemId])
+  @@map("reviews")
+}
+
+model Notification {
+  id        String             @id @default(cuid())
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?              // Additional data for the notification
+  isRead    Boolean            @default(false)
+  createdAt DateTime           @default(now())
+
+  @@map("notifications")
+}
+
+model Coupon {
+  id              String     @id @default(cuid())
+  code            String     @unique
+  name            String
+  description     String?
+  type            CouponType @default(PERCENTAGE)
+  value           Float      // Percentage or fixed amount
+  minOrderAmount  Float?
+  maxDiscount     Float?
+  usageLimit      Int?
+  usedCount       Int        @default(0)
+  isActive        Boolean    @default(true)
+  validFrom       DateTime
+  validUntil      DateTime
+  applicableFor   String[]   // ["NEW_USERS", "EXISTING_USERS", "ALL"]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@map("coupons")
+}
+
+// Enums
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  CHEF
+  DELIVERY
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum AddressType {
+  HOME
+  OFFICE
+  OTHER
+}
+
+enum SpiceLevel {
+  MILD
+  MEDIUM
+  HOT
+  EXTRA_HOT
+}
+
+enum PlanType {
+  REGULAR
+  LARGE
+  PREMIUM
+}
+
+enum PlanDuration {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderType {
+  SUBSCRIPTION
+  ONE_TIME
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  ORDER_UPDATE
+  PAYMENT
+  PROMOTION
+  SYSTEM
+  REMINDER
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
